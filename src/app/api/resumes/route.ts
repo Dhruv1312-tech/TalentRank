@@ -1,37 +1,13 @@
-
 import { NextRequest, NextResponse } from "next/server";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { execFile } from "node:child_process";
+import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { extractCandidate, rankCandidates } from "@/lib/talent-ranker";
 
 
 
-const ROOT = process.cwd();
-const RESUME_DIR = path.join(ROOT, "resumes");
-const DATA_DIR = path.join(ROOT, "src", "data");
-
-function runScript(script: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      process.execPath,
-      [path.join(ROOT, "scripts", script)],
-      {
-        cwd: ROOT,
-        windowsHide: true,
-        maxBuffer: 10 * 1024 * 1024,
-      },
-      (error) => {
-        if (error) reject(error);
-        else resolve();
-      }
-    );
-  });
-}
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
-  let uploadedPath = "";
-
   try {
     const formData = await request.formData();
     const file = formData.get("file");
@@ -43,67 +19,116 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const extension = path.extname(file.name).toLowerCase();
-
-    if (extension !== ".docx") {
+    if (!file.name.toLowerCase().endsWith(".docx")) {
       return NextResponse.json(
-        { error: "Currently only DOCX resumes can be processed. PDF support is coming next." },
+        { error: "Currently only DOCX resumes can be processed." },
         { status: 400 }
       );
     }
 
-    if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+    if (file.size === 0 || file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
         { error: "File must be between 1 byte and 10 MB." },
         { status: 400 }
       );
     }
 
-    await fs.mkdir(RESUME_DIR, { recursive: true });
-    await fs.mkdir(DATA_DIR, { recursive: true });
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseKey) {
+      throw new Error("Supabase environment variables are missing.");
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseKey);
 
     const safeName = `uploaded_${randomUUID()}.docx`;
-    uploadedPath = path.join(RESUME_DIR, safeName);
-
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    await fs.writeFile(uploadedPath, buffer, { flag: "wx" });
+    // Save the resume in private Supabase Storage.
+    const { error: uploadError } = await supabase.storage
+      .from("resumes")
+      .upload(safeName, buffer, {
+        contentType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        upsert: false,
+      });
 
-    // Extract all resumes, including the newly uploaded resume.
-    await runScript("process-resumes.cjs");
+    if (uploadError) throw uploadError;
 
-    // Generate updated LCA and UI/UX rankings.
-    await runScript("rank-candidates.cjs");
-
-    // Read updated candidate data.
-    const candidatesData = JSON.parse(
-      await fs.readFile(
-        path.join(DATA_DIR, "candidates.json"),
-        "utf8"
-      )
+    // Extract the uploaded resume directly from memory.
+    const candidate = await extractCandidate(
+      buffer,
+      `C-UP-${randomUUID().slice(0, 8)}`,
+      safeName
     );
 
-    const rankingsData = JSON.parse(
-      await fs.readFile(
-        path.join(DATA_DIR, "rankings.json"),
-        "utf8"
-      )
-    );
+    if (candidate.extractionStatus !== "success") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Resume uploaded, but text extraction failed.",
+          candidate,
+        },
+        { status: 422 }
+      );
+    }
 
-    const candidate = candidatesData.candidates.find(
-      (item: { sourceFile: string }) =>
-        item.sourceFile === safeName
-    );
+    // Load existing candidates from Supabase.
+    const { data: existingData, error: readError } = await supabase
+      .from("talentrank_data")
+      .select("data")
+      .eq("id", "candidates")
+      .single();
+
+    if (readError) throw readError;
+
+    const dataset = existingData.data;
+
+    dataset.candidates.push(candidate);
+    dataset.totalFiles += 1;
+    dataset.successfullyProcessed += 1;
+    dataset.generatedAt = new Date().toISOString();
+
+    // Recalculate rankings.
+    const rankings = rankCandidates(dataset);
+
+    // Save updated candidates.
+    const { error: candidatesError } = await supabase
+      .from("talentrank_data")
+      .upsert(
+        {
+          id: "candidates",
+          data: dataset,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      );
+
+    if (candidatesError) throw candidatesError;
+
+    // Save updated rankings.
+    const { error: rankingsError } = await supabase
+      .from("talentrank_data")
+      .upsert(
+        {
+          id: "rankings",
+          data: rankings,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      );
+
+    if (rankingsError) throw rankingsError;
 
     return NextResponse.json({
       success: true,
       message: "Resume uploaded, extracted and ranked successfully.",
       candidate,
-      totalResumes: candidatesData.totalFiles,
-      successfullyProcessed:
-        candidatesData.successfullyProcessed,
-      failed: candidatesData.failed,
-      rankings: rankingsData,
+      totalResumes: dataset.totalFiles,
+      successfullyProcessed: dataset.successfullyProcessed,
+      failed: dataset.failed,
+      rankings,
     });
   } catch (error) {
     console.error("Resume upload error:", error);
