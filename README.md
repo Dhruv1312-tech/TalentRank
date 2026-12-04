@@ -1,36 +1,165 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TalentRank – Resume Screening & Candidate Ranking System
+
+TalentRank is a resume screening and candidate ranking platform built with Next.js. It helps recruiters process resumes, identify relevant skills and experience, and rank candidates for specific job profiles.
+
+The application currently supports two job profiles:
+- **Life Cycle Assessment (LCA)**
+- **UI/UX Design**
+
+## Features
+
+- **Resume Upload:** Upload DOCX resumes through the dashboard.
+- **Resume Text Extraction:** Extract resume content using Mammoth.
+- **Candidate Classification:** Identify relevant skills, projects, education, and experience.
+- **Automated Candidate Ranking:** Calculate role-specific candidate scores using weighted criteria.
+- **Profile-Based Rankings:** View separate rankings for LCA and UI/UX candidates.
+- **Search Candidates:** Search candidates using their IDs and extracted information.
+- **Score Filtering:** Filter candidates using a minimum score slider.
+- **Candidate Evidence:** Review matched skills, relevant projects, and available candidate information.
+- **Dashboard Statistics:** View total resumes, successfully processed resumes, extraction failures, and role-wise candidate counts.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Next.js | Frontend and API routes |
+| React | User interface |
+| TypeScript | Application development |
+| Tailwind CSS | Styling |
+| Node.js | Backend execution |
+| Mammoth | DOCX text extraction |
+| Lucide React | Icons |
+
+## Project Structure
+
+```text
+talentrank/
+├── resumes/                       # Source DOCX resumes
+├── scripts/
+│   ├── process-resumes.cjs        # Resume extraction and processing
+│   └── rank-candidates.cjs        # Candidate scoring and ranking
+├── src/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── rankings/          # Rankings API
+│   │   │   └── resumes/           # Resume upload API
+│   │   ├── page.tsx               # Main dashboard
+│   │   └── globals.css            # Application styling
+│   └── data/
+│       ├── candidates.json        # Extracted candidate data
+│       └── rankings.json          # Generated ranking data
+├── package.json
+└── README.md
+```
 
 ## Getting Started
 
-First, run the development server:
+### 1. Prerequisites
+
+Install the following:
+- Node.js
+- npm
+
+### 2. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd talentrank
+```
+
+### 3. Install Dependencies
+
+```bash
+npm install
+```
+
+### 4. Process Resumes
+
+Place the source DOCX resumes inside the `resumes/` directory.
+
+Run:
+
+```bash
+node scripts/process-resumes.cjs
+```
+
+This extracts resume information and generates:
+
+```text
+src/data/candidates.json
+```
+
+### 5. Generate Candidate Rankings
+
+Run:
+
+```bash
+node scripts/rank-candidates.cjs
+```
+
+This generates role-specific rankings in:
+
+```text
+src/data/rankings.json
+```
+
+### 6. Start the Development Server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Candidate Ranking
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+TalentRank evaluates candidates using weighted criteria:
 
-## Learn More
+| Evaluation Criteria | Maximum Score |
+|---|---:|
+| Relevant Skills | 40 |
+| Relevant Projects | 25 |
+| Education | 15 |
+| Explicit Experience | 15 |
+| Resume Completeness | 5 |
+| **Total** | **100** |
 
-To learn more about Next.js, take a look at the following resources:
+Candidates are ranked separately for each job profile based on their calculated scores and extracted evidence.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## API Endpoints
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### GET `/api/rankings`
 
-## Deploy on Vercel
+Returns the generated candidate rankings and processing statistics.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### POST `/api/resumes`
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Accepts a DOCX resume using multipart form data with the field name `file`.
+
+The application saves the uploaded resume, processes the available resumes, regenerates rankings, and returns the updated results.
+
+## Supported File Format
+
+- DOCX (`.docx`)
+- Maximum upload size: 10 MB
+
+PDF uploads are not currently supported.
+
+## Important Notes
+
+- Candidate rankings depend on the information extracted from the uploaded resumes.
+- Missing or unclear resume information may affect candidate scores.
+- The ranking score is an automated screening aid and should not be treated as a final hiring decision.
+- Generated JSON files are used by the application to display candidate information and rankings.
+
+## Future Improvements
+
+- PDF resume support.
+- More configurable job profiles.
+- Advanced candidate filtering.
+- Improved resume parsing and skill extraction.
+- Additional ranking and analytics features.
+
+## License
+
+This project was developed as a resume screening and candidate ranking application.

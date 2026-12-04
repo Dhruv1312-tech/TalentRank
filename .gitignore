@@ -39,3 +39,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+
+
+# Local temporary files
+*.tmp
+
+# Confidential candidate data
+/resumes/
+src/data/candidates.json
+
+# Generated candidate and ranking data
+src/data/candidates.json
+src/data/rankings.json
