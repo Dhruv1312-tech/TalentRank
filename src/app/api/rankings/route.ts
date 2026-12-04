@@ -1,23 +1,32 @@
-
 import { NextResponse } from "next/server";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
-
+import { createClient } from "@supabase/supabase-js";
 
 export async function GET() {
   try {
-    const filePath = path.join(
-      process.cwd(),
-      "src",
-      "data",
-      "rankings.json"
-    );
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    const file = await readFile(filePath, "utf8");
-    const rankings = JSON.parse(file);
+    if (!supabaseUrl || !supabaseKey) {
+      throw new Error("Supabase environment variables are missing.");
+    }
 
-    return NextResponse.json(rankings);
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    const { data, error } = await supabase
+      .from("talentrank_data")
+      .select("data")
+      .eq("id", "rankings")
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    return NextResponse.json(data.data, {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    });
   } catch (error) {
     console.error("Ranking API error:", error);
 
